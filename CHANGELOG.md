@@ -10,6 +10,12 @@ coordinates before comparing. `make_primitive` had the same mix of units when
 skipping the identity translation. Reported through Enumlib.jl issue #4 (a
 LiFePO₄ supercell: 96 operations before, 48 now, matching spglib).
 
+`spacegroup` now also checks that the operations it found are closed under
+composition, and warns if they are not. Approximate operations admitted by a
+loose `pos_tol` usually fail this check. The check uses the coset structure
+(pure translations, then one representative per rotation), so it costs 0.04 s
+for a 4×4×4 supercell with 3072 operations.
+
 Three structures in the AFLOW test corpus that were listed as known deviations
 now get the correct space group: FeS₂ (P1), Au₂V (Amm2) and Ga₄Ni (I2₁3).
 

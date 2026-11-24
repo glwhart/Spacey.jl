@@ -1319,6 +1319,54 @@ function make_primitive(c::Crystal; pos_tol::Real=default_pos_tol(c))
     return Crystal(A_new, r_new[:, keep], c.types[keep]; coords=:fractional), removed
 end
 
+# Warn if the operations returned by `spacegroup` are not closed under
+# composition. Translations are compared as Cartesian distances, at twice
+# `pos_tol` to allow for noise in the translations of genuine operations.
+#
+# Checking every product costs (number of operations)² and takes tens of
+# seconds for a 4×4×4 supercell (3072 operations). Instead we use the coset
+# structure. Let T be the translations that go with the identity. The set is
+# closed under composition iff (1) T is closed under addition, (2) every
+# rotation R maps T onto T, (3) the translations that go with each R are
+# exactly τ_R + T for one representative τ_R, and (4) the product of any two
+# representatives lands in the set. The cost is about
+# (number of rotations) × |T|² + (number of rotations)².
+function _check_closure(ops::AbstractVector{SpacegroupOp}, A::AbstractMatrix, pos_tol::Real)
+    tol = 2pos_tol
+    near(τ, t) = norm(A * (mod.(τ .- t .+ 0.5, 1.0) .- 0.5)) < tol
+    has(τs, τ) = any(t -> near(τ, t), τs)
+    by_R = Dict{Matrix{Int}, Vector{Vector{Float64}}}()
+    for op in ops
+        push!(get!(by_R, op.R, Vector{Float64}[]), op.τ)
+    end
+    Id = Matrix{Int}(I, 3, 3)
+    T = get(by_R, Id, [zeros(3)])
+    n_missing = 0
+    # (1) T closed under addition
+    for a in T, b in T
+        has(T, a .+ b) || (n_missing += 1)
+    end
+    for (R, τs) in by_R
+        # (2) R·T = T
+        for t in T
+            has(T, R * t) || (n_missing += 1)
+        end
+        # (3) the translations for R form one coset τ_R + T
+        length(τs) == length(T) || (n_missing += 1)
+        for t in T
+            has(τs, τs[1] .+ t) || (n_missing += 1)
+        end
+    end
+    # (4) products of coset representatives
+    for (R1, τ1) in by_R, (R2, τ2) in by_R
+        τs = get(by_R, R1 * R2, nothing)
+        (τs !== nothing && has(τs, R1 * τ2[1] .+ τ1[1])) || (n_missing += 1)
+    end
+    n_missing == 0 ||
+        @warn "spacegroup: the operations found are not closed under composition, so some are probably spurious. Try a smaller pos_tol." pos_tol n_ops=length(ops) n_failed_checks=n_missing
+    return n_missing
+end
+
 """
     spacegroup(c::Crystal; lattice_tol=0.01, pos_tol=default_pos_tol(c),
                            verify_stable=false)
@@ -1410,7 +1458,12 @@ function spacegroup(c::Crystal; lattice_tol::Real=0.01,
         ops_out[1], ops_out[id_idx] = ops_out[id_idx], ops_out[1]
     end
 
-    # 9. Opt-in stability check: re-run at tighter pos_tol and warn if the
+    # 9. Closure check. A tolerance that is too loose can admit operations
+    #    that are only approximate symmetries. Their products then miss the
+    #    list by more than the tolerance, so check every product.
+    _check_closure(ops_out, c.A, pos_tol)
+
+    # 10. Opt-in stability check: re-run at tighter pos_tol and warn if the
     # operation count changes. Mirrors `pointgroup_robust`'s verify_stable.
     # Catches "near-miss" crystal cases — e.g. a ferroelectric where a
     # small atom displacement below pos_tol causes silent over-promotion

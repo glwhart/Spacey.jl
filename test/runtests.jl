@@ -1368,6 +1368,11 @@ end
     @test all(is_spacegroup_op(op.R, op.τ, c; tol=1e-6) for op in ops)
     # The operation Enumlib tripped on: 2-fold about z with τz ≈ 0.4666.
     @test !is_spacegroup_op([-1 0 0; 0 -1 0; 0 0 1], [0.0, 0.5, 0.6834], c)
+    # Closure check: silent on the genuine group, warns on a set padded with
+    # approximate operations like the ones v0.9.1 returned.
+    @test (@test_logs Spacey._check_closure(ops, A, default_pos_tol(c))) == 0
+    padded = vcat(ops, [Spacey.SpacegroupOp(op.R, op.τ .+ [0.5, 0.0, 0.85]) for op in ops])
+    @test (@test_logs (:warn, r"not closed") Spacey._check_closure(padded, A, default_pos_tol(c))) > 0
 end
 
 @testset "Allocation regressions" begin
