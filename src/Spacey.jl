@@ -601,9 +601,11 @@ coordinates) maps the set of atomic positions to itself, preserving types,
 modulo the lattice. Returns `false` otherwise.
 
 Each original atom's image must coincide with an (injectively matched)
-original atom of the same type, with per-component distance below `tol` after
-wrapping the signed difference into `(-½, ½]` (i.e. comparing modulo the
-lattice).
+original atom of the same type. The signed difference is wrapped into
+`(-½, ½]` in fractional coordinates (comparing modulo the lattice), converted
+to Cartesian coordinates with `c.A`, and its length must be below `tol`.
+`tol` is therefore a distance in the units of `c.A`, like
+[`default_pos_tol`](@ref).
 
 # Examples
 ```jldoctest
@@ -635,7 +637,7 @@ function is_spacegroup_op(R::AbstractMatrix{<:Real}, τ::AbstractVector{<:Real},
             claimed[j] && continue
             c.types[i] == c.types[j] || continue
             Δ = mod.(r_image[:, i] .- c.r[:, j] .+ 0.5, 1.0) .- 0.5
-            if all(abs.(Δ) .< tol)
+            if norm(c.A * Δ) < tol
                 claimed[j] = true
                 found = true
                 break
@@ -1250,7 +1252,7 @@ function make_primitive(c::Crystal; pos_tol::Real=default_pos_tol(c))
     # already fractional. Convert all to Cartesian for the volume search.
     cands_frac = Vector{Float64}[[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
     for τ in T
-        if norm(τ) > pos_tol     # skip the identity translation
+        if norm(c.A * τ) > pos_tol     # skip the identity translation
             push!(cands_frac, collect(τ))
         end
     end

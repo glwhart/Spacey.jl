@@ -1150,7 +1150,6 @@ end
         # positions (displacements ~1e-3). Default pos_tol treats them
         # as on-site, Spacey finds the higher symmetry. Tight pos_tol
         # would recover the true P1.
-        "AB2_aP12_1_4a_8a"        => (24, 1,  "distorted-pyrite → higher sym at default pos_tol"),
         "ABC2_aP16_1_4a_4a_8a"    => (2,  1,  "near-inversion at default pos_tol"),
 
         # "Accidental higher symmetry": atomic arrangement happens to
@@ -1158,10 +1157,8 @@ end
         # Amm2, Aba2, …) does not include it. Spacey correctly finds the
         # maximal symmetry.
         "AB_oP8_33_a_a"           => (8,  4,  "atoms have accidental inversion beyond Pna2₁"),
-        "A2B_oC12_38_de_ab"       => (8,  4,  "atoms have accidental inversion beyond Amm2"),
         "AB4_oC20_41_a_2b"        => (8,  4,  "atoms have accidental inversion beyond Aba2"),
         "AB2_oC24_41_2a_2b"       => (8,  4,  "atoms have accidental inversion beyond Aba2"),
-        "A4B_cI40_197_cde_c"      => (24, 12, "atoms have accidental inversion beyond I2₁3"),
 
         # Lattice over-promotion: a / b = 1.005, below default lattice_tol
         # → Spacey promotes orthorhombic I to tetragonal I. Tight
@@ -1352,6 +1349,27 @@ end
 # manually before releases. Allocation tests catch the most common regression
 # class (type instability, accidental Vector{Any}, hot-loop allocation) for
 # free in the main test suite.
+@testset "pos_tol is a Cartesian distance (Enumlib.jl issue #4)" begin
+    # The 24 Fe sites of a 1×2×3 Pnma LiFePO₄ supercell (from pymatgen's
+    # TestDopingTransformation). default_pos_tol is 0.042 Å here. Comparing
+    # that number with fractional mismatches accepted 48 extra operations
+    # whose images miss the nearest site by 0.0334 in z (about 0.48 Å).
+    A = [10.41037 0.0 0.0; 0.0 12.13154 0.0; 0.0 0.0 14.2344]
+    xs = (0.7188449999999998, 0.7811549999999999, 0.21884499999999996, 0.281155)
+    zs = ((0.32498166666666667, 0.658315, 0.9916483333333334),
+          (0.158315, 0.4916483333333333, 0.8249816666666666),
+          (0.17501833333333333, 0.5083516666666666, 0.841685),
+          (0.008351666666666667, 0.341685, 0.6750183333333333))
+    ys = ((0.375, 0.875), (0.125, 0.625), (0.375, 0.875), (0.125, 0.625))
+    r = hcat([[xs[k], y, z] for k in 1:4 for y in ys[k] for z in zs[k]]...)
+    c = Crystal(A, r, ones(Int, 24); coords=:fractional)
+    ops = spacegroup(c)
+    @test length(ops) == 48              # spglib (symprec 1e-5) agrees
+    @test all(is_spacegroup_op(op.R, op.τ, c; tol=1e-6) for op in ops)
+    # The operation Enumlib tripped on: 2-fold about z with τz ≈ 0.4666.
+    @test !is_spacegroup_op([-1 0 0; 0 -1 0; 0 0 1], [0.0, 0.5, 0.6834], c)
+end
+
 @testset "Allocation regressions" begin
     function alloc(f, args...)
         f(args...)              # warmup — first call compiles

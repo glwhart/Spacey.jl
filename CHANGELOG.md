@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.9.2 — 2026-11-24
+
+**Fix:** `is_spacegroup_op` compared the position tolerance, a distance in the
+units of `c.A`, with mismatches in fractional coordinates. On large cells it
+accepted operations that move atoms by about half an ångström, so `spacegroup`
+returned spurious operations. It now converts each mismatch to Cartesian
+coordinates before comparing. `make_primitive` had the same mix of units when
+skipping the identity translation. Reported through Enumlib.jl issue #4 (a
+LiFePO₄ supercell: 96 operations before, 48 now, matching spglib).
+
+Three structures in the AFLOW test corpus that were listed as known deviations
+now get the correct space group: FeS₂ (P1), Au₂V (Amm2) and Ga₄Ni (I2₁3).
+
 ## v0.9.0 — 2026-05-15
 
 **Breaking:** package-wide rename to snake_case for consistency with the
